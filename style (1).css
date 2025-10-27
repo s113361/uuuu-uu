@@ -1,0 +1,21 @@
+body {
+    margin: 0;
+    background-color: #fce4ec; /* Light pink background */
+    color: #333;
+    font-family: sans-serif;
+    overflow: hidden; /* Hide scrollbars */
+}
+
+canvas {
+    display: block;
+}
+
+#info {
+    position: absolute;
+    top: 10px;
+    width: 100%;
+    text-align: center;
+    z-index: 100;
+    color: #c2185b; /* Darker pink text */
+    font-size: 1.2em;
+}

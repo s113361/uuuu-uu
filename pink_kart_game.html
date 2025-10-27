@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pink Mario Kart</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #fce4ec; /* Light pink background */
+            color: #333;
+            font-family: sans-serif;
+            overflow: hidden; /* Hide scrollbars */
+        }
+        canvas {
+            display: block;
+        }
+        #info {
+            color: #c2185b; /* Darker pink text */
+            font-size: 1.2em;
+        }
+
+        #ui-container {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            color: white;
+            text-shadow: 2px 2px 4px #000000;
+        }
+
+        #startButton {
+            font-size: 2em;
+            padding: 0.5em 1em;
+            border-radius: 10px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        
+
+        #gameOver h1 {
+            margin-bottom: 20px;
+        }
+
+        #restartButton {
+            font-size: 1.5em;
+            padding: 0.5em 1em;
+            border-radius: 10px;
+            background-color: #1E88E5; /* Blue color */
+            color: white;
+            border: none;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div id="ui-container">
+        <div id="countdown" style="font-size: 5em; display: none;">3</div>
+        <div id="info">使用方向鍵來左右移動</div>
+        <div id="gameOver" style="display: none;">
+            <h1>Game Over</h1>
+            <button id="restartButton">Restart</button>
+        </div>
+        <button id="startButton">Start Game</button>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        window.addEventListener('DOMContentLoaded', () => {
+            // --- SCENE SETUP ---
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xffc0cb);
+            const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            const cameraOffset = new THREE.Vector3(0, 5, -10);
+            const renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            document.body.appendChild(renderer.domElement);
+    
+            // --- LIGHTING ---
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+            dirLight.position.set(10, 10, 5);
+            dirLight.castShadow = true;
+            scene.add(dirLight);
+    
+            // --- KART & COMPETITOR SETUP ---
+            const kart = new THREE.Group();
+            scene.add(kart);
+            const bodyGeometry = new THREE.BoxGeometry(3, 1, 5);
+            const blackMaterial = new THREE.MeshStandardMaterial({ color: 0x000000 });
+            const kartBody = new THREE.Mesh(bodyGeometry, blackMaterial);
+            kartBody.castShadow = true;
+            kart.add(kartBody);
+    
+            const wheelGeometry = new THREE.CylinderGeometry(0.7, 0.7, 0.5, 32);
+            const wheelMaterial = new THREE.MeshStandardMaterial({ color: 0x333333 });
+            const wheels = [];
+            const wheelPositions = [ new THREE.Vector3(-2, -0.2, 2.5), new THREE.Vector3(2, -0.2, 2.5), new THREE.Vector3(-2, -0.2, -2.5), new THREE.Vector3(2, -0.2, -2.5) ];
+            wheelPositions.forEach(pos => {
+                const wheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+                wheel.position.copy(pos);
+                wheel.rotation.x = Math.PI / 2;
+                wheel.castShadow = true;
+                kart.add(wheel);
+                wheels.push(wheel);
+            });
+    
+            const competitorKart = new THREE.Group();
+            const redMaterial = new THREE.MeshStandardMaterial({ color: 0xff0000 });
+            const competitorBody = new THREE.Mesh(bodyGeometry, redMaterial);
+            competitorBody.castShadow = true;
+            competitorKart.add(competitorBody);
+            const competitorWheels = [];
+            wheelPositions.forEach(pos => {
+                const wheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+                wheel.position.copy(pos);
+                wheel.rotation.x = Math.PI / 2;
+                wheel.castShadow = true;
+                competitorKart.add(wheel);
+                competitorWheels.push(wheel);
+            });
+            scene.add(competitorKart);
+            competitorKart.position.x = 10;
+    
+            // --- TRACK SETUP ---
+            const trackLength = 200;
+            const trackChunks = [];
+            function createTrackChunk(chunk_z) {
+                const chunk = new THREE.Group();
+                const stripeWidth = 5;
+                const numberOfStripes = 40;
+                const stripeHeight = 0.2;
+                const orangeMaterial = new THREE.MeshStandardMaterial({ color: 0xffa500 });
+                const darkGrayMaterial = new THREE.MeshStandardMaterial({ color: 0x444444 });
+                for (let i = 0; i < numberOfStripes; i++) {
+                    const isOrange = i % 2 === 0;
+                    const stripeMaterial = isOrange ? orangeMaterial : darkGrayMaterial;
+                    const stripeGeometry = new THREE.BoxGeometry(stripeWidth, stripeHeight, trackLength);
+                    const stripe = new THREE.Mesh(stripeGeometry, stripeMaterial);
+                    stripe.position.x = (i - (numberOfStripes / 2)) * stripeWidth + (stripeWidth / 2);
+                    stripe.position.y = -stripeHeight / 2;
+                    stripe.receiveShadow = true;
+                    chunk.add(stripe);
+                }
+                if (chunk_z === 0) {
+                    const startingLineGeometry = new THREE.BoxGeometry(stripeWidth * numberOfStripes, 0.1, 2);
+                    const startingLineMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff });
+                    const startingLine = new THREE.Mesh(startingLineGeometry, startingLineMaterial);
+                    startingLine.position.set(0, (stripeHeight / 2) + 0.05, 5);
+                    startingLine.castShadow = true;
+                    chunk.add(startingLine);
+                }
+                chunk.position.z = chunk_z;
+                scene.add(chunk);
+                return chunk;
+            }
+            for (let i = -1; i <= 1; i++) {
+                const chunk = createTrackChunk(i * trackLength);
+                trackChunks.push(chunk);
+            }
+
+            // --- OBSTACLES ---
+            const obstacles = [];
+            const obstacleGeometry = new THREE.BoxGeometry(4, 4, 4);
+            const obstacleMaterial = new THREE.MeshStandardMaterial({ color: 0xff00ff }); // Bright pink
+            const trackWidth = 200;
+
+            for (let i = 0; i < 20; i++) {
+                const obstacle = new THREE.Mesh(obstacleGeometry, obstacleMaterial);
+                obstacle.position.x = Math.random() * (trackWidth - 20) - (trackWidth / 2 - 10);
+                obstacle.position.y = 2;
+                obstacle.position.z = 50 + Math.random() * 300; // Place between z=50 and z=350
+                obstacle.castShadow = true;
+                scene.add(obstacle);
+                obstacles.push(obstacle);
+            }
+    
+            // --- GAME STATE & CONTROLS ---
+            let gameState = 'Ready'; // Ready, Countdown, Playing, GameOver
+            const finishLineZ = 400;
+    
+            const controls = { left: false, right: false, up: false, down: false };
+            const playerSpeedZ = 1.0;
+            const competitorSpeed = 0.9;
+            const strafeSpeed = 0.5; // New variable for side-to-side movement
+    
+            const startButton = document.getElementById('startButton');
+            const restartButton = document.getElementById('restartButton');
+            const gameOverElement = document.getElementById('gameOver');
+            const infoElement = document.getElementById('info');
+            const countdownElement = document.getElementById('countdown');
+    
+            startButton.addEventListener('click', () => {
+                gameState = 'Countdown';
+                startButton.style.display = 'none';
+                infoElement.style.display = 'none';
+                countdownElement.style.display = 'block';
+                
+                let count = 3;
+                countdownElement.textContent = count;
+
+                const countdownInterval = setInterval(() => {
+                    count--;
+                    if (count > 0) {
+                        countdownElement.textContent = count;
+                    } else if (count === 0) {
+                        countdownElement.textContent = 'GO!';
+                    } else {
+                        clearInterval(countdownInterval);
+                        countdownElement.style.display = 'none';
+                        gameState = 'Playing'; // Start the game
+                    }
+                }, 1000);
+            });
+    
+            restartButton.addEventListener('click', () => {
+                location.reload(); // Easiest way to restart
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowLeft') controls.left = true;
+                if (e.key === 'ArrowRight') controls.right = true;
+                if (e.key === 'ArrowUp') controls.up = true;
+                if (e.key === 'ArrowDown') controls.down = true;
+            });
+            document.addEventListener('keyup', (e) => {
+                if (e.key === 'ArrowLeft') controls.left = false;
+                if (e.key === 'ArrowRight') controls.right = false;
+                if (e.key === 'ArrowUp') controls.up = false;
+                if (e.key === 'ArrowDown') controls.down = false;
+            });
+
+            // --- FINISH LINE ---
+            const finishLineGeometry = new THREE.BoxGeometry(200, 0.3, 5);
+            const finishLineMaterial = new THREE.MeshStandardMaterial({ color: 0x00ff00 });
+            const finishLine = new THREE.Mesh(finishLineGeometry, finishLineMaterial);
+            finishLine.position.set(0, 0, finishLineZ);
+            scene.add(finishLine);
+    
+            // --- ANIMATE LOOP ---
+            function animate() {
+                requestAnimationFrame(animate);
+    
+                if (gameState === 'Playing') {
+                    // --- NPC Movement ---
+                    if (competitorKart.position.z <= finishLineZ) {
+                        competitorKart.translateZ(competitorSpeed);
+                        competitorWheels.forEach(wheel => { wheel.rotation.y += competitorSpeed * 0.5; });
+                    }
+
+                    // --- NPC Obstacle Avoidance ---
+                    const raycaster = new THREE.Raycaster();
+                    const rayOrigin = new THREE.Vector3().copy(competitorKart.position);
+                    rayOrigin.y += 1; // Cast from slightly above the floor
+                    const rayDirection = new THREE.Vector3(0, 0, 1); // Forward direction
+                    raycaster.set(rayOrigin, rayDirection);
+
+                    const detectionDistance = 30;
+                    const intersects = raycaster.intersectObjects(obstacles);
+
+                    if (intersects.length > 0 && intersects[0].distance < detectionDistance) {
+                        const obstacle = intersects[0].object;
+                        // If obstacle is to the right, move left. Otherwise, move right.
+                        if (obstacle.position.x > competitorKart.position.x) {
+                            competitorKart.position.x -= strafeSpeed * 0.5;
+                        } else {
+                            competitorKart.position.x += strafeSpeed * 0.5;
+                        }
+                    }
+
+                    // --- Player Control ---
+                    if (controls.up) {
+                        kart.translateZ(playerSpeedZ);
+                        wheels.forEach(wheel => { wheel.rotation.y += playerSpeedZ * 0.5; });
+                    }
+                    if (controls.down) {
+                        kart.translateZ(-playerSpeedZ);
+                        wheels.forEach(wheel => { wheel.rotation.y -= playerSpeedZ * 0.5; });
+                    }
+                    if (controls.left) {
+                        kart.position.x -= strafeSpeed;
+                    }
+                    if (controls.right) {
+                        kart.position.x += strafeSpeed;
+                    }
+
+                    // --- Player Collision Detection ---
+                    const kartBoundingBox = new THREE.Box3().setFromObject(kartBody);
+                    obstacles.forEach(obstacle => {
+                        const obstacleBoundingBox = new THREE.Box3().setFromObject(obstacle);
+                        if (kartBoundingBox.intersectsBox(obstacleBoundingBox)) {
+                            kart.position.z -= 5; // Push kart back
+                        }
+                    });
+    
+                    // --- Camera Follow ---
+                    const cameraTarget = new THREE.Vector3();
+                    cameraTarget.copy(kart.position);
+                    const cameraPosition = cameraTarget.clone().add(cameraOffset.clone().applyQuaternion(kart.quaternion));
+                    camera.position.lerp(cameraPosition, 0.1);
+                    camera.lookAt(kart.position);
+    
+                    // --- Infinite Track Logic ---
+                    const currentChunk = trackChunks[1];
+                    const nextChunkThreshold = currentChunk.position.z + (trackLength / 2);
+                    const prevChunkThreshold = currentChunk.position.z - (trackLength / 2);
+                    if (kart.position.z > nextChunkThreshold) {
+                        const chunkToMove = trackChunks.shift();
+                        chunkToMove.position.z = trackChunks[trackChunks.length - 1].position.z + trackLength;
+                        trackChunks.push(chunkToMove);
+                    } else if (kart.position.z < prevChunkThreshold) {
+                        const chunkToMove = trackChunks.pop();
+                        chunkToMove.position.z = trackChunks[0].position.z - trackLength;
+                        trackChunks.unshift(chunkToMove);
+                    }
+    
+                    // --- Finish Line Logic ---
+                    if (kart.position.z > finishLineZ && competitorKart.position.z > finishLineZ) {
+                        gameState = 'GameOver';
+                        gameOverElement.style.display = 'flex';
+                    }
+                }
+                
+                renderer.render(scene, camera);
+            }
+    
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+    
+            animate();
+        });
+    </script></body>
+</html>
